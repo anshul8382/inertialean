@@ -130,7 +130,7 @@ NAV_GROUPS: Tuple[NavGroup, ...] = (
             NavItem("main.maintenance_reference_data", "Reference data", "fas fa-book",
                     active_match=("main.maintenance_reference_data", "main.list_asset_classes",
                                   "main.add_asset_class", "main.edit_asset_class",
-                                  "main.securities", "main.add_security", "main.edit_security",
+                                  "main.securities", "main.security_holders", "main.add_security", "main.edit_security",
                                   "main.refresh_security", "main.delete_security",
                                   "main.record_market_close_update", "main.hot_stocks",
                                   "main.add_hot_stock", "main.remove_hot_stock",

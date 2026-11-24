@@ -118,6 +118,7 @@ _MENU_ENDPOINTS = {
     "main.create_security_model",
     "main.securities",
     "main.add_security",
+    "main.security_holders",
     "main.hot_stocks",
     # Airflow
     "airflow.dashboard",

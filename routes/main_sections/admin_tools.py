@@ -232,30 +232,13 @@ def register(main):
     @login_required
     @require_advisor_or_manager
     def tax_optimiser():
-        from services.tax_optimiser_page_service import build_tax_optimiser_page_context
-        from services.tax_optimiser_settings_service import get_trade_charges_pct
-
-        client_name_filter = (request.args.get("client_name") or "").strip()
-        raw_tcp = request.args.get("trade_charges_pct")
-        tcp_override = None
-        if raw_tcp is not None and str(raw_tcp).strip() != "":
-            try:
-                tcp_override = float(raw_tcp)
-            except (TypeError, ValueError):
-                tcp_override = None
-        if tcp_override is not None:
-            tcp = tcp_override
-        else:
-            try:
-                tcp = get_trade_charges_pct()
-            except Exception:
-                tcp = 0.1
-        ctx = build_tax_optimiser_page_context(
-            client_name_filter=client_name_filter,
-            trade_charges_pct=tcp,
-            trade_charges_pct_override=tcp_override,
+        """Legacy URL — redirect to the enhanced tax optimiser page."""
+        return redirect(
+            url_for(
+                "tax_optimiser_enhanced.tax_optimiser_enhanced_report",
+                **request.args,
+            )
         )
-        return render_template("tools/tax_optimiser.html", **ctx)
 
 
     @main.route("/tools/holdings-report")

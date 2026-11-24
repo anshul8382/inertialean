@@ -17,12 +17,36 @@
   {% if error %}
   <div class="alert alert-danger">{{ error }}</div>
   {% endif %}
+  {% if info_message %}
+  <div class="alert alert-info">{{ info_message }}</div>
+  {% endif %}
+  {% if loaded_session %}
+  <div class="alert alert-primary py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div>
+      <i class="fas fa-file-import me-1"></i>
+      Loaded SELL recommendations from <strong>Session #{{ loaded_session.id }}</strong>
+      ({{ loaded_session.session_name }} · {{ loaded_session.created_at }} · {{ loaded_session.status }}).
+      You can edit rows below and recalculate at any time.
+    </div>
+    <a href="{{ url_for('pseudo_trades.pseudo_trades_page', client_id=selected_client_id) }}" class="btn btn-sm btn-outline-primary">Clear session</a>
+  </div>
+  {% endif %}
+  {% if skipped_sells %}
+  <div class="alert alert-warning py-2 small">
+    <strong>Skipped {{ skipped_sells|length }} sell recommendation(s):</strong>
+    <ul class="mb-0 mt-1">
+      {% for sk in skipped_sells %}
+      <li><strong>{{ sk.symbol }}</strong> — {{ sk.reason }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
 
   <div class="card shadow-sm mb-4">
-    <div class="card-header py-2"><strong>1 · Client</strong></div>
+    <div class="card-header py-2"><strong>1 · Client &amp; optional recommendation session</strong></div>
     <div class="card-body">
       <form method="get" action="{{ url_for('pseudo_trades.pseudo_trades_page') }}" class="row g-2 align-items-end">
-        <div class="col-md-6">
+        <div class="col-md-5">
           <label class="form-label small mb-0" for="pickClient">Client</label>
           <select class="form-select" id="pickClient" name="client_id" required>
             <option value="">— Select —</option>
@@ -35,6 +59,38 @@
           <button type="submit" class="btn btn-outline-primary">Load holdings</button>
         </div>
       </form>
+
+      {% if selected_client_id %}
+      <hr class="my-3">
+      <form method="get" action="{{ url_for('pseudo_trades.pseudo_trades_page') }}" class="row g-2 align-items-end">
+        <input type="hidden" name="client_id" value="{{ selected_client_id }}"/>
+        <div class="col-md-6">
+          <label class="form-label small mb-0" for="pickSession">
+            <i class="fas fa-list-check text-primary me-1"></i>Load saved SELL recommendations from session
+          </label>
+          {% if client_sessions %}
+          <select class="form-select" id="pickSession" name="session_id" required>
+            <option value="">— Select recommendation session —</option>
+            {% for s in client_sessions %}
+            <option value="{{ s.id }}" {% if selected_session_id == s.id %}selected{% endif %}>{{ s.label }}</option>
+            {% endfor %}
+          </select>
+          {% else %}
+          <input type="number" class="form-control" id="pickSession" name="session_id" min="1"
+                 value="{{ selected_session_id or '' }}" placeholder="No saved sessions with sells found (enter session ID)">
+          {% endif %}
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small mb-0" for="sessionSellDate">Model sell date</label>
+          <input type="date" class="form-control" id="sessionSellDate" name="sell_date" value="{{ request.values.get('sell_date') or today_iso }}">
+        </div>
+        <div class="col-md-auto">
+          <button type="submit" class="btn btn-primary">
+            <i class="fas fa-download me-1"></i>Load sells &amp; calculate
+          </button>
+        </div>
+      </form>
+      {% endif %}
     </div>
   </div>
 
@@ -51,6 +107,9 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
         <input type="hidden" name="action" value="calculate"/>
         <input type="hidden" name="client_id" value="{{ selected_client_id }}"/>
+        {% if selected_session_id %}
+        <input type="hidden" name="session_id" value="{{ selected_session_id }}"/>
+        {% endif %}
         <input type="hidden" name="trades_json" id="pseudoTradesJson" value=""/>
 
         <div id="pseudoTradeRows"></div>
@@ -121,6 +180,52 @@
           </table>
         </div>
         <p class="small text-muted mb-0 mt-2">{{ mt.note }}</p>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if security_summary %}
+    <div class="card shadow-sm mb-4">
+      <div class="card-header py-2 bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <strong><i class="fas fa-table text-primary me-1"></i> Security-wise STCG / LTCG summary</strong>
+        <span class="small text-muted">{{ security_summary|length }} security row(s)</span>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-sm table-striped table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Security</th>
+                <th class="text-end">Qty</th>
+                <th class="text-end">Price ₹</th>
+                <th class="text-end">Sale value ₹</th>
+                <th class="text-end">STCG ₹</th>
+                <th class="text-end">LTCG ₹</th>
+                <th class="text-end">Total gain ₹</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for ss in security_summary %}
+              <tr>
+                <td><strong>{{ ss.symbol }}</strong></td>
+                <td class="text-end">{{ "%.4f"|format(ss.quantity) }}</td>
+                <td class="text-end">{{ "%.2f"|format(ss.price) }}</td>
+                <td class="text-end">{{ "%.2f"|format(ss.sale_value) }}</td>
+                {% if ss.ok %}
+                <td class="text-end {% if ss.stcg > 0 %}text-danger{% elif ss.stcg < 0 %}text-success{% endif %}">{{ "%.2f"|format(ss.stcg) }}</td>
+                <td class="text-end {% if ss.ltcg > 0 %}text-success{% elif ss.ltcg < 0 %}text-danger{% endif %}">{{ "%.2f"|format(ss.ltcg) }}</td>
+                <td class="text-end fw-semibold">{{ "%.2f"|format(ss.total_gain) }}</td>
+                <td><span class="badge bg-success">OK</span></td>
+                {% else %}
+                <td colspan="3" class="text-warning small">{{ ss.error }}</td>
+                <td><span class="badge bg-warning text-dark">Error</span></td>
+                {% endif %}
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
     {% endif %}

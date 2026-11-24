@@ -7,6 +7,7 @@
 {{ maint_hub_open('Reference data', 'Asset classes, securities, models, and prices.', url_for('main.maintenance_trade_data')) }}
   {{ maint_link('fa-layer-group', 'Asset classes', url_for('main.list_asset_classes')) }}
   {{ maint_link('fa-coins', 'Securities', url_for('main.securities')) }}
+  {{ maint_link('fa-users', 'Security holders', url_for('main.security_holders'), 'Which clients hold a security') }}
   {% if config.get('NAV_CORPORATE_ACTIONS_ENABLED') %}
   {{ maint_link('fa-sitemap', 'Corporate actions', url_for('corporate_actions.list_actions'), 'Splits, bonuses, dividends') }}
   {% endif %}
@@ -37,6 +38,12 @@
                 <div class="col-md-4">
                     <a class="btn btn-outline-primary w-100 py-3" href="{{ url_for('main.securities') }}">
                         <i class="fas fa-coins d-block mb-2 fa-lg"></i> Securities
+                    </a>
+                </div>
+                <div class="col-md-4">
+                    <a class="btn btn-outline-primary w-100 py-3" href="{{ url_for('main.security_holders') }}">
+                        <i class="fas fa-users d-block mb-2 fa-lg"></i> Security holders
+                        <small class="d-block text-muted fw-normal mt-1">Which clients hold a security</small>
                     </a>
                 </div>
                 {% if config.get('NAV_CORPORATE_ACTIONS_ENABLED') %}

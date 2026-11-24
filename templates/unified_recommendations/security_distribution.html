@@ -575,6 +575,75 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Tax Impact Card (Selected Sells — FIFO STCG / LTCG) -->
+            <div class="row mt-3" id="reco-tax-impact-row">
+                <div class="col-12">
+                    <div class="card border-primary shadow-sm" id="reco-tax-card">
+                        <div class="card-header bg-light d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+                            <div>
+                                <i class="fas fa-calculator text-primary me-1"></i>
+                                <strong>Estimated Tax Impact (Selected Sells)</strong>
+                                <span class="badge bg-secondary ms-1" id="reco-tax-sell-count">0 sells</span>
+                                <span class="small text-muted ms-2" id="reco-tax-fy-label"></span>
+                                <div class="small text-muted">Updates automatically when you change sells above. Click <strong>Recalculate tax</strong> to refresh now.</div>
+                            </div>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <button type="button" class="btn btn-sm btn-primary fw-semibold" id="reco-tax-refresh-btn"
+                                        title="Recalculate STCG / LTCG for the sells currently selected above">
+                                    <i class="fas fa-sync-alt"></i> Recalculate tax
+                                </button>
+                                <a class="btn btn-sm btn-outline-secondary"
+                                   id="reco-tax-open-pseudo"
+                                   target="_blank"
+                                   href="{{ url_for('pseudo_trades.pseudo_trades_page', client_id=client.id, session_id=(session_id or pending_data.get('edit_session_id') or None)) }}">
+                                    <i class="fas fa-flask"></i> Open in Pseudo Trades
+                                </a>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="row g-3 text-center">
+                                <div class="col-6 col-md-4">
+                                    <div class="small text-muted">Estimated STCG</div>
+                                    <div class="fs-5 fw-bold text-danger" id="reco-tax-stcg">₹0.00</div>
+                                </div>
+                                <div class="col-6 col-md-4">
+                                    <div class="small text-muted">Estimated LTCG</div>
+                                    <div class="fs-5 fw-bold text-success" id="reco-tax-ltcg">₹0.00</div>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <div class="small text-muted">Total Gain / Loss</div>
+                                    <div class="fs-5 fw-bold text-dark" id="reco-tax-total">₹0.00</div>
+                                </div>
+                            </div>
+                            <div class="small text-muted mt-2 text-center" id="reco-tax-status">
+                                Select sell trades above to preview FIFO STCG / LTCG.
+                            </div>
+                            <div class="small text-muted mt-1 text-center d-none" id="reco-tax-fy-context"></div>
+                            <div class="mt-2 d-none" id="reco-tax-breakdown-wrap">
+                                <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none" id="reco-tax-toggle-details">
+                                    <i class="fas fa-chevron-down me-1"></i>Show security-wise STCG / LTCG
+                                </button>
+                                <div class="table-responsive mt-2 d-none" id="reco-tax-details-table-wrap">
+                                    <table class="table table-sm table-bordered table-striped align-middle mb-0">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>Security</th>
+                                                <th class="text-end">Sell Qty</th>
+                                                <th class="text-end">Price ₹</th>
+                                                <th class="text-end">STCG ₹</th>
+                                                <th class="text-end">LTCG ₹</th>
+                                                <th class="text-end">Total ₹</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="reco-tax-details-tbody"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
             
             <!-- Asset Class Breakdown -->
             <div class="row mt-3" id="asset-class-breakdown">
@@ -3072,6 +3141,206 @@ async function previewEmailWithSave(event) {
         btn.innerHTML = originalHtml[idx];
     });
 }
+
+// ── Live Recommendation Tax Card (STCG / LTCG for selected SELL trades) ──
+(function () {
+    const previewUrl = {{ url_for("pseudo_trades.api_preview_tax")|tojson_safe }};
+    const taxClientId = {{ client.id|tojson_safe }};
+
+    const sellCountEl = document.getElementById('reco-tax-sell-count');
+    const fyLabelEl = document.getElementById('reco-tax-fy-label');
+    const stcgEl = document.getElementById('reco-tax-stcg');
+    const ltcgEl = document.getElementById('reco-tax-ltcg');
+    const totalEl = document.getElementById('reco-tax-total');
+    const statusEl = document.getElementById('reco-tax-status');
+    const fyCtxEl = document.getElementById('reco-tax-fy-context');
+    const breakdownWrap = document.getElementById('reco-tax-breakdown-wrap');
+    const toggleBtn = document.getElementById('reco-tax-toggle-details');
+    const detailsWrap = document.getElementById('reco-tax-details-table-wrap');
+    const detailsTbody = document.getElementById('reco-tax-details-tbody');
+    const refreshBtn = document.getElementById('reco-tax-refresh-btn');
+    const tbody = document.getElementById('section1-tbody');
+
+    if (!tbody || !stcgEl || !ltcgEl || !totalEl) return;
+
+    function fmtInr(val) {
+        const n = Number(val) || 0;
+        const sign = n < 0 ? '-' : '';
+        return sign + '₹' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function escapeHtml(s) {
+        return String(s || '').replace(/[&<>"']/g, function (c) {
+            return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+        });
+    }
+
+    function collectSelectedSells() {
+        const trades = [];
+        const rows = tbody.querySelectorAll('tr[data-security-id]');
+        rows.forEach(function (row) {
+            const cb = row.querySelector('.section1-checkbox');
+            if (cb && !cb.checked) return;
+
+            const sid = parseInt(row.getAttribute('data-security-id') || '0', 10);
+            if (!sid) return;
+
+            const badge = row.querySelector('.action-badge');
+            const actionText = badge ? badge.textContent.trim().toUpperCase() : '';
+            const amtInp = row.querySelector('.amount-input');
+            const qtyInp = row.querySelector('.quantity-input');
+            const priceCell = row.querySelector('.current-price-cell');
+
+            const rawAmt = amtInp ? parseFloat(amtInp.value) : 0;
+            const rawQty = qtyInp ? parseFloat(qtyInp.value) : 0;
+            const rawPrice = priceCell ? parseFloat(priceCell.textContent.replace(/[^0-9.\-]/g, '')) : 0;
+
+            const isSell = (actionText === 'SELL') || (rawQty < 0) || (rawAmt < 0);
+            if (!isSell) return;
+
+            let qty = Math.abs(rawQty || 0);
+            if (qty <= 0 && rawPrice > 0 && Math.abs(rawAmt || 0) > 0) {
+                qty = Math.abs(rawAmt) / rawPrice;
+            }
+            if (qty <= 0) return;
+
+            trades.push({
+                security_id: sid,
+                quantity: qty,
+                price: rawPrice > 0 ? rawPrice : null
+            });
+        });
+        return trades;
+    }
+
+    let timer = null;
+    let reqSeq = 0;
+
+    async function refreshTaxCard() {
+        const trades = collectSelectedSells();
+        if (sellCountEl) {
+            sellCountEl.textContent = trades.length + ' sell' + (trades.length === 1 ? '' : 's');
+        }
+
+        if (!trades.length) {
+            stcgEl.textContent = fmtInr(0);
+            ltcgEl.textContent = fmtInr(0);
+            totalEl.textContent = fmtInr(0);
+            if (statusEl) statusEl.textContent = 'No sell trades selected — STCG ₹0.00 / LTCG ₹0.00.';
+            if (fyCtxEl) { fyCtxEl.classList.add('d-none'); fyCtxEl.textContent = ''; }
+            if (breakdownWrap) breakdownWrap.classList.add('d-none');
+            if (detailsTbody) detailsTbody.innerHTML = '';
+            return;
+        }
+
+        const mySeq = ++reqSeq;
+        if (statusEl) statusEl.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Calculating FIFO STCG / LTCG…';
+
+        try {
+            const resp = await fetch(previewUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': window.csrfToken || ''
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({ client_id: taxClientId, trades: trades })
+            });
+            const data = await resp.json();
+            if (mySeq !== reqSeq) return;
+
+            if (!resp.ok || !data || !data.ok) {
+                if (statusEl) statusEl.textContent = 'Could not compute tax impact: ' + ((data && data.error) || resp.status);
+                return;
+            }
+
+            const s = data.summary || {};
+            stcgEl.textContent = fmtInr(s.hypo_stcg || 0);
+            ltcgEl.textContent = fmtInr(s.hypo_ltcg || 0);
+            totalEl.textContent = fmtInr(s.hypo_total || 0);
+            if (fyLabelEl) fyLabelEl.textContent = s.fy_label ? ('(' + s.fy_label + ')') : '';
+
+            const skipped = Array.isArray(data.skipped) ? data.skipped : [];
+            const errCount = Number(s.error_count || 0);
+            const notes = [];
+            if (s.trade_count > 0) notes.push('FIFO preview across ' + s.trade_count + ' eligible sell' + (s.trade_count === 1 ? '' : 's'));
+            if (skipped.length) notes.push(skipped.length + ' excluded (debt / no price)');
+            if (errCount > 0) notes.push(errCount + ' could not be modelled');
+            if (statusEl) statusEl.textContent = notes.length ? notes.join(' · ') : 'No eligible equity sells.';
+
+            if (fyCtxEl && s.trade_count > 0) {
+                fyCtxEl.textContent =
+                    (s.fy_label || 'Current FY') +
+                    ' realised before: STCG ' + fmtInr(s.before_stcg || 0) +
+                    ', LTCG ' + fmtInr(s.before_ltcg || 0) +
+                    '  →  After selected sells: STCG ' + fmtInr(s.after_stcg || 0) +
+                    ', LTCG ' + fmtInr(s.after_ltcg || 0);
+                fyCtxEl.classList.remove('d-none');
+            } else if (fyCtxEl) {
+                fyCtxEl.classList.add('d-none');
+            }
+
+            const perSec = Array.isArray(data.per_security) ? data.per_security : [];
+            if (detailsTbody && breakdownWrap) {
+                if (perSec.length) {
+                    detailsTbody.innerHTML = perSec.map(function (r) {
+                        if (!r.ok) {
+                            return '<tr><td><strong>' + escapeHtml(r.symbol) + '</strong></td>' +
+                                '<td class="text-end">' + Number(r.quantity || 0).toFixed(2) + '</td>' +
+                                '<td class="text-end">' + fmtInr(r.price || 0) + '</td>' +
+                                '<td colspan="3" class="text-warning small">' + escapeHtml(r.error || 'Error') + '</td></tr>';
+                        }
+                        return '<tr><td><strong>' + escapeHtml(r.symbol) + '</strong></td>' +
+                            '<td class="text-end">' + Number(r.quantity || 0).toFixed(2) + '</td>' +
+                            '<td class="text-end">' + fmtInr(r.price || 0) + '</td>' +
+                            '<td class="text-end text-danger">' + fmtInr(r.stcg || 0) + '</td>' +
+                            '<td class="text-end text-success">' + fmtInr(r.ltcg || 0) + '</td>' +
+                            '<td class="text-end fw-semibold">' + fmtInr(r.total_gain || 0) + '</td></tr>';
+                    }).join('');
+                    breakdownWrap.classList.remove('d-none');
+                } else {
+                    detailsTbody.innerHTML = '';
+                    breakdownWrap.classList.add('d-none');
+                }
+            }
+        } catch (err) {
+            if (mySeq !== reqSeq) return;
+            if (statusEl) statusEl.textContent = 'Tax preview unavailable right now.';
+        }
+    }
+
+    function scheduleTaxRefresh() {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(refreshTaxCard, 450);
+    }
+
+    tbody.addEventListener('change', scheduleTaxRefresh);
+    tbody.addEventListener('input', scheduleTaxRefresh);
+
+    const selectAll = document.getElementById('select-all-section1');
+    if (selectAll) selectAll.addEventListener('change', scheduleTaxRefresh);
+    if (refreshBtn) refreshBtn.addEventListener('click', refreshTaxCard);
+
+    if (toggleBtn && detailsWrap) {
+        toggleBtn.addEventListener('click', function () {
+            const hidden = detailsWrap.classList.toggle('d-none');
+            toggleBtn.innerHTML = hidden
+                ? '<i class="fas fa-chevron-down me-1"></i>Show security-wise STCG / LTCG'
+                : '<i class="fas fa-chevron-up me-1"></i>Hide security-wise STCG / LTCG';
+        });
+    }
+
+    if (typeof MutationObserver !== 'undefined') {
+        const obs = new MutationObserver(scheduleTaxRefresh);
+        obs.observe(tbody, { childList: true, subtree: false });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', refreshTaxCard);
+    } else {
+        refreshTaxCard();
+    }
+})();
 
 </script>
 {% endblock %}

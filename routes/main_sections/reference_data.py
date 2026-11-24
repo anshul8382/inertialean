@@ -112,6 +112,50 @@ def register(main):
         return render_template("securities.html", **build_securities_list_context())
 
 
+    @main.route("/securities/holders")
+    @login_required
+    def security_holders():
+        """Search a security and list the clients (in the user's scope) who hold it."""
+        from models import Security
+        from services.audit_service import log_audit_event
+        from services.security_holders_service import (
+            list_security_holders,
+            search_securities,
+            summarise_holders,
+        )
+
+        q = (request.args.get("q") or "").strip()
+        security_id = request.args.get("security_id", type=int)
+        security = None
+        matches = []
+        rows = []
+        summary = None
+
+        if security_id:
+            security = Security.query.get_or_404(security_id)
+            rows = list_security_holders(security.id)
+            summary = summarise_holders(rows)
+            log_audit_event(
+                "view_security_holders",
+                resource_type="security",
+                resource_id=security.id,
+                details={"client_count": len(rows)},
+            )
+        elif q:
+            matches = search_securities(q)
+            if len(matches) == 1:
+                return redirect(url_for("main.security_holders", security_id=matches[0].id))
+
+        return render_template(
+            "security_holders.html",
+            q=q,
+            matches=matches,
+            security=security,
+            rows=rows,
+            summary=summary,
+        )
+
+
     @main.route("/securities/add", methods=["GET", "POST"])
     @login_required
     def add_security():
