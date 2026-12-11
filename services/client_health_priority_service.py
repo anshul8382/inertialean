@@ -79,6 +79,7 @@ SIGNAL_BAND = {
     "H1": None,  # prefer A*; drop from card
     "H2": "P2",
     "I1": "P1",
+    "I2": "P1",
     "J1": "P0",
     "J2": "P0",
     "J3": "P2",
@@ -115,7 +116,7 @@ def _domain_key(item: Dict[str, Any]) -> str:
         return "reviews"
     if sid.startswith("G") or sid == "H1":
         return "integrity"
-    if sid == "I1":
+    if sid in ("I1", "I2"):
         return "performance"
     if sid.startswith("J"):
         return "agreement"

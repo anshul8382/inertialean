@@ -91,7 +91,8 @@ Client card prefers nightly interpretations when present.
 - G6–G7 — trade mismatch, orphan cashflow  
 - G8 — cashflow vs trade totals mismatch (material post-cutoff only; see `CASHFLOW_TRADE_INTEGRITY_GUIDELINES.md`)  
 - P1 — price accuracy findings (dashboard family; card if severe)  
-- I1 — underperformance (**no Alert**)  
+- I1 — underperformance vs Nifty (**no Alert**; clients list filter: Low relative XIRR)  
+- I2 — low absolute XIRR (<6% with tenure >2y) (**no Alert**; clients list filter: Low returns)  
 - J5, J7 — name mismatch / wrong PDF  
 
 ### P2 / drop

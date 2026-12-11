@@ -91,7 +91,7 @@ RUNTIME_AGENTS: List[Dict[str, Any]] = [
     {
         "name": "portfolio_performance_monitor",
         "display_name": "Portfolio Performance Monitor",
-        "description": "Compares client/equity XIRR vs benchmark; reports underperformance",
+        "description": "Compares client/equity XIRR vs Nifty; flags underperformance and low absolute XIRR",
         "version": "1.0.0",
         "status": "active",
         "kind": "base_agent",

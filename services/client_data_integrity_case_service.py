@@ -282,6 +282,7 @@ CHECK_TO_SIGNAL = {
     "quantity_mismatch": "HOLD",
     "unapplied_action": "CA",
     "underperformance_vs_benchmark": "I1",
+    "low_absolute_xirr": "I2",
     "workflow_stalled": "H1",
 }
 
@@ -299,6 +300,7 @@ CHECK_TO_SECTION = {
     "unapplied_action": "corporate_actions",
     # FYI / ops — own sections (not catch-all other_issues); soft yellow on DI
     "underperformance_vs_benchmark": "portfolio_vs_benchmark",
+    "low_absolute_xirr": "low_absolute_returns",
     "workflow_stalled": "investment_workflow",
 }
 
@@ -306,12 +308,14 @@ CHECK_TO_SECTION = {
 FYI_SOFT_REVIEW_CHECKS = frozenset(
     {
         "underperformance_vs_benchmark",
+        "low_absolute_xirr",
         "workflow_stalled",
     }
 )
 FYI_SOFT_SECTION_IDS = frozenset(
     {
         "portfolio_vs_benchmark",
+        "low_absolute_returns",
         "investment_workflow",
     }
 )
@@ -325,6 +329,7 @@ SECTION_TITLES = {
     "holdings": "Holdings vs trades",
     "corporate_actions": "Corporate actions",
     "portfolio_vs_benchmark": "Portfolio vs benchmark",
+    "low_absolute_returns": "Low absolute returns",
     "investment_workflow": "Investment workflow",
     "other_issues": "Other data issues",
 }
@@ -348,6 +353,8 @@ def _short_title_for_issue(
     details = details or {}
     if name == "underperformance_vs_benchmark":
         return "Underperformance vs Nifty"
+    if name == "low_absolute_xirr":
+        return "Low absolute XIRR (<6%, >2y)"
     if name == "workflow_stalled":
         stage = details.get("current_stage")
         if stage:
@@ -615,6 +622,7 @@ def _sections_from_open_issues(client_id: int) -> List[Dict[str, Any]]:
         "holdings",
         "corporate_actions",
         "portfolio_vs_benchmark",
+        "low_absolute_returns",
         "investment_workflow",
         "other_issues",
     ]

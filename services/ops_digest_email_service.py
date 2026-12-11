@@ -832,6 +832,18 @@ def send_alert_advisor_digests() -> Dict[str, Any]:
         .all()
     )
 
+    # Drop service-ticket alerts whose ticket is already closed/resolved
+    try:
+        from services.service_ticket_alert_service import (
+            filter_out_closed_ticket_alerts,
+            resolve_stale_alerts_for_closed_tickets,
+        )
+
+        resolve_stale_alerts_for_closed_tickets(commit=True)
+        alerts = filter_out_closed_ticket_alerts(alerts)
+    except Exception as e:
+        logger.warning("service_ticket alert reconcile/filter skipped: %s", e)
+
     by_advisor: Dict[int, List[Any]] = defaultdict(list)
     orphan: List[Any] = []
     for a in alerts:

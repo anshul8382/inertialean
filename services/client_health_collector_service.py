@@ -44,6 +44,7 @@ def collect_issue_observations() -> List[Dict[str, Any]]:
         "trade_execution_mismatch": ("G6", "critical"),
         "orphan_cashflow": ("G7", "warning"),
         "underperformance_vs_benchmark": ("I1", "warning"),
+        "low_absolute_xirr": ("I2", "warning"),
         "agreement_missing": ("J1", "critical"),
         "agreement_pdf_missing": ("J2", "critical"),
         "workflow_stalled": ("H1", "warning"),  # folded into A* for notify; keep observation for debug
@@ -69,6 +70,9 @@ def collect_issue_observations() -> List[Dict[str, Any]]:
         if name == "underperformance_vs_benchmark":
             # Never promote to Alert later; card fact only
             signal_id = "I1"
+        elif name == "low_absolute_xirr":
+            # Never promote to Alert later; card fact only
+            signal_id = "I2"
         out.append(
             make_observation(
                 client_id=issue.client_id,

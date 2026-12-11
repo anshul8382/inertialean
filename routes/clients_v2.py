@@ -135,6 +135,19 @@ def list_clients_api():
         _apply_client_activity_filter(filters, activity_filter)
         
         clients = ClientService.get_clients(filters)
+
+        from services.client_health_list_filters import (
+            filter_clients_by_health_status,
+            is_alert_health_filter,
+            is_issue_health_filter,
+            normalize_health_status_filter,
+        )
+
+        health_status_filter = normalize_health_status_filter(request.args.get('status'))
+
+        # Issue-backed filters (Low relative XIRR / Low returns) — apply before status batch
+        if is_issue_health_filter(health_status_filter):
+            clients = filter_clients_by_health_status(clients, health_status_filter)
         
         client_statuses = {}
         try:
@@ -143,6 +156,11 @@ def list_clients_api():
             client_statuses = {row['client_id']: row for row in status_data}
         except Exception as e:
             logger.warning(f"Could not fetch client statuses: {str(e)}")
+
+        if is_alert_health_filter(health_status_filter):
+            clients = filter_clients_by_health_status(
+                clients, health_status_filter, client_statuses
+            )
         
         # Format response data (same format as v1 API)
         clients_data = []

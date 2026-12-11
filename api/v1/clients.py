@@ -93,12 +93,33 @@ def list_clients():
         # advisor_id filter only for admin/manager (cannot widen advisor scope)
         if advisor_id and user_can_view_all_clients():
             query = query.filter(Client.advisor_id == advisor_id)
-        
-        # Get total count
-        total = query.count()
-        
-        # Apply pagination
-        clients = query.offset((page - 1) * per_page).limit(per_page).all()
+
+        from services.client_health_list_filters import (
+            filter_clients_by_health_status,
+            is_alert_health_filter,
+            is_issue_health_filter,
+            normalize_health_status_filter,
+        )
+
+        health_status_filter = normalize_health_status_filter(status)
+
+        # Issue-backed health filters need client ids before pagination
+        if is_issue_health_filter(health_status_filter):
+            from services.client_health_list_filters import (
+                ISSUE_CHECK_BY_STATUS,
+                client_ids_with_open_check,
+            )
+
+            check_name = ISSUE_CHECK_BY_STATUS[health_status_filter]
+            issue_ids = client_ids_with_open_check(check_name)
+            if not issue_ids:
+                return APIResponse.paginated(
+                    data=[],
+                    page=page,
+                    per_page=per_page,
+                    total=0,
+                )
+            query = query.filter(Client.id.in_(issue_ids))
         
         # Optional: compute status as-of a date (for month-end snapshots)
         as_of = None
@@ -111,15 +132,43 @@ def list_clients():
             except Exception:
                 as_of = None
 
-        # Get client statuses
         client_statuses = {}
-        try:
-            for client in clients:
-                status_data = ClientStatusService.calculate_client_status(client.id, as_of=as_of)
-                if 'error' not in status_data:
-                    client_statuses[client.id] = status_data
-        except Exception as e:
-            logger.warning(f"Could not fetch client statuses: {str(e)}")
+        if is_alert_health_filter(health_status_filter):
+            # Alert buckets need status on the full scoped set before pagination
+            all_clients = query.all()
+            try:
+                for client in all_clients:
+                    status_data = ClientStatusService.calculate_client_status(
+                        client.id, as_of=as_of
+                    )
+                    if 'error' not in status_data:
+                        client_statuses[client.id] = status_data
+            except Exception as e:
+                logger.warning(
+                    f"Could not fetch client statuses for health filter: {str(e)}"
+                )
+            filtered = filter_clients_by_health_status(
+                all_clients, health_status_filter, client_statuses
+            )
+            total = len(filtered)
+            clients = filtered[(page - 1) * per_page: page * per_page]
+            client_statuses = {
+                c.id: client_statuses[c.id]
+                for c in clients
+                if c.id in client_statuses
+            }
+        else:
+            total = query.count()
+            clients = query.offset((page - 1) * per_page).limit(per_page).all()
+            try:
+                for client in clients:
+                    status_data = ClientStatusService.calculate_client_status(
+                        client.id, as_of=as_of
+                    )
+                    if 'error' not in status_data:
+                        client_statuses[client.id] = status_data
+            except Exception as e:
+                logger.warning(f"Could not fetch client statuses: {str(e)}")
         
         # Format response data
         clients_data = []

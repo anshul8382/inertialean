@@ -78,6 +78,7 @@ URGENCY_RANK = {
     "K3": 110,
     "ATT1": 150,  # month-end attendance
     "I1": 200,
+    "I2": 200,
     "D1": 210,
     "C2": 220,
     "DIST_RECO": 100,
@@ -860,6 +861,7 @@ def _from_findings(user, now: datetime, *, scope: str = "mine") -> List[Notifica
         "trade_execution_mismatch": ("G6", True),
         "orphan_cashflow": ("G7", False),
         "underperformance_vs_benchmark": ("I1", False),
+        "low_absolute_xirr": ("I2", False),
         "agreement_missing": ("J1", False),
         "agreement_pdf_missing": ("J2", False),
         "amount_mismatch": ("H2", False),
@@ -874,6 +876,7 @@ def _from_findings(user, now: datetime, *, scope: str = "mine") -> List[Notifica
         "G6": "Trade differs from recommendation — reconcile or escalate.",
         "G7": "Cash inflow without matching buys — explain or invest within 48h.",
         "I1": "Portfolio underperforming benchmark — prep for next touchpoint.",
+        "I2": "Long-tenure portfolio XIRR below 6% — prep for next touchpoint.",
         "J1": "No agreement on file — record the signed agreement.",
         "J2": "Signed PDF missing — upload it.",
         "H2": "Actual investment differs from planned — reconcile (recurring → revise plan).",

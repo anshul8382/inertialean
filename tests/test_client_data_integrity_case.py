@@ -23,9 +23,12 @@ def test_worse_wins():
 
 def test_fyi_checks_map_to_soft_sections():
     assert mod.CHECK_TO_SECTION["underperformance_vs_benchmark"] == "portfolio_vs_benchmark"
+    assert mod.CHECK_TO_SECTION["low_absolute_xirr"] == "low_absolute_returns"
     assert mod.CHECK_TO_SECTION["workflow_stalled"] == "investment_workflow"
     assert "underperformance_vs_benchmark" in mod.FYI_SOFT_REVIEW_CHECKS
+    assert "low_absolute_xirr" in mod.FYI_SOFT_REVIEW_CHECKS
     assert "investment_workflow" in mod.FYI_SOFT_SECTION_IDS
+    assert "low_absolute_returns" in mod.FYI_SOFT_SECTION_IDS
 
 
 def test_short_title_for_issue():
@@ -35,6 +38,13 @@ def test_short_title_for_issue():
             "Portfolio XIRR (-8%) is below benchmark Nifty XIRR (-7%). Underperformance: 1%.",
         )
         == "Underperformance vs Nifty"
+    )
+    assert (
+        mod._short_title_for_issue(
+            "low_absolute_xirr",
+            "Portfolio XIRR (4.00%) is below 6% with tenure 3.20 years.",
+        )
+        == "Low absolute XIRR (<6%, >2y)"
     )
     assert (
         mod._short_title_for_issue(

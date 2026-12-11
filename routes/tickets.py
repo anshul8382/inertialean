@@ -256,7 +256,9 @@ def new_ticket():
                 db.session.add(ticket)
                 db.session.flush()  # Get ticket ID without committing
                 
-                # Create alert for this ticket (in same transaction)
+                # Create alert for this ticket (in same transaction).
+                # Include ticket_number in description so close/reconcile can match
+                # title or description (legacy close only searched description).
                 try:
                     alert = Alert(
                         alert_type='service_ticket',
@@ -264,7 +266,10 @@ def new_ticket():
                         severity=form.priority.data,
                         client_id=int(client_id),
                         title=f'Service Ticket: {ticket_number}',
-                        description=f'{form.title.data} - {form.description.data[:200]}',
+                        description=(
+                            f'{ticket_number}: {form.title.data} - '
+                            f'{form.description.data[:200]}'
+                        ),
                         sla_timeline=sla_hours,
                         user_id=form.assigned_to.data if form.assigned_to.data else None
                     )
@@ -354,19 +359,23 @@ def edit_ticket(ticket_id):
     if form.validate_on_submit():
         try:
             with db_transaction():
-                ticket.status = form.status.data
+                prev_status = ticket.status
+                new_status = form.status.data
+                ticket.status = new_status
                 ticket.priority = form.priority.data
                 ticket.assigned_to = form.assigned_to.data if form.assigned_to.data else None
                 ticket.resolution_notes = form.resolution_notes.data
                 ticket.updated_at = datetime.utcnow()
                 
-                # Update resolved_at if status changed to resolved
-                if form.status.data in ['resolved', 'closed'] and ticket.status not in ['resolved', 'closed']:
+                # Capture timestamps before status was overwritten
+                if (
+                    new_status in ['resolved', 'closed']
+                    and prev_status not in ['resolved', 'closed']
+                ):
                     ticket.resolved_at = datetime.utcnow()
                     ticket.resolved_by = current_user.id
                 
-                # Update closed_at if status changed to closed
-                if form.status.data == 'closed' and ticket.status != 'closed':
+                if new_status == 'closed' and prev_status != 'closed':
                     ticket.closed_at = datetime.utcnow()
                 
                 # Update SLA breach status
@@ -375,21 +384,19 @@ def edit_ticket(ticket_id):
                 
                 db.session.add(ticket)
                 
-                # Update associated alert
+                # Resolve linked alerts (match title or description — create-time
+                # alerts only put TKT-… in title).
                 try:
-                    alert = Alert.query.filter_by(
-                        alert_type='service_ticket',
-                        client_id=ticket.client_id
-                    ).filter(
-                        Alert.description.like(f'%{ticket.ticket_number}%')
-                    ).first()
-                    
-                    if alert:
-                        if form.status.data in ['resolved', 'closed']:
-                            alert.resolve(current_user.id, form.resolution_notes.data)
-                        else:
-                            alert.status = 'active'  # Reactivate if needed
-                        db.session.add(alert)
+                    from services.service_ticket_alert_service import (
+                        sync_alerts_for_ticket_status,
+                    )
+
+                    sync_alerts_for_ticket_status(
+                        ticket,
+                        new_status=new_status,
+                        actor_user_id=current_user.id,
+                        notes=form.resolution_notes.data,
+                    )
                 except Exception as e:
                     logger.error(f"Error updating alert for ticket: {str(e)}")
                     # Don't fail ticket update if alert update fails
